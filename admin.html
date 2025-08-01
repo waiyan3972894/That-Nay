@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Admin Panel</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      padding: 20px;
+      background: #f0f0f0;
+    }
+    input, select, button {
+      padding: 8px;
+      margin: 5px;
+      border-radius: 4px;
+      border: 1px solid #ccc;
+    }
+    button {
+      background: #4CAF50;
+      color: white;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #2196F3;
+    }
+    button.danger {
+      background: #f44336;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 20px;
+      background: white;
+    }
+    th, td {
+      border: 1px solid #aaa;
+      padding: 8px;
+      text-align: center;
+    }
+    th {
+      background: #444;
+      color: white;
+    }
+    .section {
+      background: white;
+      padding: 10px;
+      border-radius: 8px;
+      margin-top: 10px;
+    }
+    .hidden {
+      display: none !important;
+    }
+  </style>
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+</head>
+<body>
+  <h2>Admin Panel</h2>
+  <button onclick="window.location.href='index.html'" class="secondary">Back to POS</button>
+  
+  <!-- Category Management -->
+  <div class="section">
+    <h3>Category Management</h3>
+    <input type="text" id="newCategory" placeholder="New Category Name">
+    <button onclick="addCategory()">Add Category</button>
+    
+    <table id="categoriesTable">
+      <thead>
+        <tr>
+          <th>Category Name</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="categoriesList"></tbody>
+    </table>
+  </div>
+
+  <!-- Order History -->
+  <div class="section">
+    <h3>Order History</h3>
+    <input type="text" id="searchHistory" placeholder="Search by Order ID">
+    <button onclick="searchHistory()">Search</button>
+    <button onclick="loadAllOrders()" class="secondary">Show All</button>
+    
+    <table id="ordersTable">
+      <thead>
+        <tr>
+          <th>Order ID</th>
+          <th>Customer</th>
+          <th>Date</th>
+          <th>Total</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="ordersList"></tbody>
+    </table>
+  </div>
+
+  <script>
+    // Initialize Firebase with the same config as index.html
+  const firebaseConfig = {
+  apiKey: "AIzaSyA6n-Lw2c2w7H15PXnnBa7vmRwpj8mZ6wM",
+  authDomain: "thatnay-bdfed.firebaseapp.com",
+  databaseURL: "https://thatnay-bdfed-default-rtdb.firebaseio.com",
+  projectId: "thatnay-bdfed",
+  storageBucket: "thatnay-bdfed.firebasestorage.app",
+  messagingSenderId: "1077606174084",
+  appId: "1:1077606174084:web:e1c69025e896c7b9a3a1d1"
+}; // ← ဒီ semicolon လိုအပ်တယ်
+
+// Initialize Firebase
+firebase.initializeApp(firebaseConfig);
+const database = firebase.database();
+
+    // Category Management
+    function addCategory() {
+      const categoryName = document.getElementById("newCategory").value.trim();
+      if (!categoryName) {
+        alert("Please enter a category name");
+        return;
+      }
+
+      database.ref('categories').once('value')
+        .then((snapshot) => {
+          const categories = snapshot.val() || [];
+          // Check if category already exists
+          if (categories.some(cat => cat.name === categoryName)) {
+            alert("Category already exists!");
+            return;
+          }
+          
+          // Add new category
+          categories.push({ name: categoryName });
+          return database.ref('categories').set(categories);
+        })
+        .then(() => {
+          alert("Category added successfully!");
+          document.getElementById("newCategory").value = '';
+          loadCategories();
+        })
+        .catch(error => {
+          alert("Error adding category: " + error.message);
+        });
+    }
+
+    function loadCategories() {
+      database.ref('categories').on('value', (snapshot) => {
+        const categories = snapshot.val() || [];
+        const categoriesList = document.getElementById("categoriesList");
+        categoriesList.innerHTML = '';
+        
+        categories.forEach((cat, index) => {
+          const row = document.createElement("tr");
+          row.innerHTML = `
+            <td>${cat.name}</td>
+            <td>
+              <button onclick="deleteCategory(${index})" class="danger">Delete</button>
+            </td>
+          `;
+          categoriesList.appendChild(row);
+        });
+      });
+    }
+
+    function deleteCategory(index) {
+      if (!confirm("Are you sure you want to delete this category?")) return;
+      
+      database.ref('categories').once('value')
+        .then((snapshot) => {
+          const categories = snapshot.val() || [];
+          categories.splice(index, 1);
+          return database.ref('categories').set(categories);
+        })
+        .then(() => {
+          alert("Category deleted successfully!");
+          loadCategories();
+        })
+        .catch(error => {
+          alert("Error deleting category: " + error.message);
+        });
+    }
+
+    // Order History
+    function searchHistory() {
+      const orderId = document.getElementById("searchHistory").value.trim();
+      if (!orderId) {
+        loadAllOrders();
+        return;
+      }
+
+      database.ref('orders/' + orderId).once('value')
+        .then((snapshot) => {
+          const order = snapshot.val();
+          const ordersList = document.getElementById("ordersList");
+          ordersList.innerHTML = '';
+          
+          if (order) {
+            const row = document.createElement("tr");
+            row.innerHTML = `
+              <td>${order.orderId}</td>
+              <td>${order.customerName}</td>
+              <td>${new Date(order.orderDate).toLocaleDateString()}</td>
+              <td>${order.totalAmount.toLocaleString()} MMK</td>
+              <td>
+                <button onclick="viewOrderDetails('${order.orderId}')" class="secondary">View</button>
+              </td>
+            `;
+            ordersList.appendChild(row);
+          } else {
+            ordersList.innerHTML = '<tr><td colspan="5">No orders found</td></tr>';
+          }
+        })
+        .catch(error => {
+          alert("Error searching orders: " + error.message);
+        });
+    }
+
+    function loadAllOrders() {
+      database.ref('orders').once('value')
+        .then((snapshot) => {
+          const orders = snapshot.val() || {};
+          const ordersList = document.getElementById("ordersList");
+          ordersList.innerHTML = '';
+          
+          if (Object.keys(orders).length === 0) {
+            ordersList.innerHTML = '<tr><td colspan="5">No orders found</td></tr>';
+            return;
+          }
+          
+          Object.values(orders).forEach(order => {
+            const row = document.createElement("tr");
+            row.innerHTML = `
+              <td>${order.orderId}</td>
+              <td>${order.customerName}</td>
+              <td>${new Date(order.orderDate).toLocaleDateString()}</td>
+              <td>${order.totalAmount.toLocaleString()} MMK</td>
+              <td>
+                <button onclick="viewOrderDetails('${order.orderId}')" class="secondary">View</button>
+              </td>
+            `;
+            ordersList.appendChild(row);
+          });
+        })
+        .catch(error => {
+          alert("Error loading orders: " + error.message);
+        });
+    }
+
+    function viewOrderDetails(orderId) {
+      database.ref('orders/' + orderId).once('value')
+        .then((snapshot) => {
+          const order = snapshot.val();
+          if (order) {
+            let details = `Order ID: ${order.orderId}\n`;
+            details += `Customer: ${order.customerName}\n`;
+            details += `Date: ${new Date(order.orderDate).toLocaleDateString()}\n\n`;
+            details += `Items:\n`;
+            
+            order.items.forEach(item => {
+              details += `${item.description} - ${item.quantity} ${item.unit} - ${item.total.toLocaleString()} MMK\n`;
+            });
+            
+            details += `\nTotal: ${order.totalAmount.toLocaleString()} MMK\n`;
+            details += `Advance: ${order.advance.toLocaleString()} MMK\n`;
+            details += `Balance: ${order.balance.toLocaleString()} MMK`;
+            
+            alert(details);
+          }
+        })
+        .catch(error => {
+          alert("Error viewing order: " + error.message);
+        });
+    }
+
+    // Initialize the page
+    window.onload = function() {
+      loadCategories();
+      loadAllOrders();
+    };
+  </script>
+</body>
+</html>
